@@ -909,6 +909,61 @@ describe('birth order when the dates cannot decide', () => {
     expect(compareSiblingOrder({ id: 'a' }, { id: 'b', dob: '1990' })).toBeNull();
     expect(siblingOrderKey(null)).toBeNull();
   });
+
+  it('reads only the forms a birth date is stored in', () => {
+    expect(dobDayRange(' 1985-3 ')).toEqual({ start: day('1985-03-01'), end: day('1985-03-31') });
+    expect(dobDayRange('1984-02-29')).toEqual({ start: day('1984-02-29'), end: day('1984-02-29') });
+    // A timestamp copied in: the day it names.
+    expect(dobDayRange('1985-03-15T10:30:00Z')).toEqual({ start: day('1985-03-15'), end: day('1985-03-15') });
+    expect(dobDayRange('1985-03-15 00:00:00+00')).toEqual({ start: day('1985-03-15'), end: day('1985-03-15') });
+    // Not "some day in 1985", and not rolled into the next month or year.
+    for (const wrong of ['1985/03/15', '19850315', '1985-13', '1985-00', '1985-02-30',
+      '1900-02-29', '1985-03-00', '1985-03-15x', '1985-03-15T', 'March 15, 1985', '03/15/1985']) {
+      expect(dobDayRange(wrong), wrong).toBeNull();
+    }
+  });
+
+  it('takes a year below 100 as it is, not as 19xx', () => {
+    expect(dobDayRange('0085').end).toBeLessThan(dobDayRange('1985').start);
+  });
+
+  it('does not put siblings in order by a date it cannot read', () => {
+    // '1985/09/15' used to count as "some day in 1985", so 1 January: older
+    // than a June sibling although it names September.
+    const unreadable = { id: 'a', dob: '1985/09/15' };
+    const june = { id: 'b', dob: '1985-06-01' };
+    expect(compareSiblingOrder(unreadable, june)).toBeNull();
+    expect(seniority(june, unreadable)).toBe('unknown');
+  });
+});
+
+describe('seniority between people of different families, from partial dates', () => {
+  // No sibling link: only the dates can say (case C).
+  const seniority = (speakerDob, targetDob) =>
+    calculateSeniority({ id: 's', dob: speakerDob }, { id: 't', dob: targetDob }, [], []);
+
+  it('does not read a year as its 1 January', () => {
+    expect(seniority('1990-05-01', '1990')).toBe('unknown');
+    expect(seniority('1990', '1990-05-01')).toBe('unknown');
+    expect(seniority('1990-05-20', '1990-05')).toBe('unknown');
+  });
+
+  it('decides when the dates do not overlap', () => {
+    expect(seniority('1990-05-01', '1989')).toBe('older');
+    expect(seniority('1990-05-01', '1990-04')).toBe('older');
+    expect(seniority('1990-05-01', '1990-06')).toBe('younger');
+    expect(seniority('1990', '1991-01-01')).toBe('younger');
+  });
+
+  it('keeps full dates as before, and a tie unknown', () => {
+    expect(seniority('1990-05-01', '1990-05-02')).toBe('younger');
+    expect(seniority('1990-05-02', '1990-05-01')).toBe('older');
+    expect(seniority('1990-05-01', '1990-05-01')).toBe('unknown');
+  });
+
+  it('is unknown when either date cannot be read', () => {
+    expect(seniority('1990-05-01', '1985/03/15')).toBe('unknown');
+  });
 });
 
 describe('two default rules that disagree', () => {

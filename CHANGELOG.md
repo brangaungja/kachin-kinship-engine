@@ -4,6 +4,27 @@ Versions follow [semantic versioning](https://semver.org/): a **major**
 bump means consuming apps may need code changes, **minor** adds something
 without breaking callers, **patch** is a fix.
 
+## 2.1.8 — 2026-12-26
+
+### Fixed
+- **A year-only birth date no longer makes someone the elder of a cousin.**
+  Between people who are not siblings, `calculateSeniority` read "1990" as
+  1 January 1990 and "1990-05" as 1 May, so someone born "1990" was always
+  older than someone born "1990-05-01", although either could be. It now
+  compares the days each date allows and decides only when they do not
+  overlap; otherwise the other rules decide, or the seniority stays
+  unknown and both terms are shown. Siblings are unchanged: there an order
+  set by hand can settle it.
+- **A birth date written another way no longer passes for a different
+  one.** `dobDayRange` read only the start of a date, so "1985/09/15" and
+  "19850315" became "some day in 1985" (and so 1 January, older than a June
+  sibling), "1985-13" rolled into January 1986 and "1985-02-30" into
+  2 March. Only `YYYY`, `YYYY-MM` and `YYYY-MM-DD` are read now (a time
+  after a full date is allowed), and a month or day that does not exist
+  counts as no date. Other text is no longer handed to `new Date`, which
+  read it in the browser's own time zone. A year below 100 is now taken
+  as it is, not as 19xx.
+
 ## 2.1.7 — 2026-11-17
 
 ### Fixed

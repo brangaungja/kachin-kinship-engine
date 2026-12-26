@@ -25,7 +25,7 @@ pinned to an exact commit so both apps always build the same engine:
 To ship an engine change: push it here (CI runs the tests), update the hash
 in **both** apps' `package.json`, run `npm install`, and restart the app's
 dev server (Vite caches pre-bundled dependencies). Releases are tagged
-(`v2.1.7`, ...) and listed in `CHANGELOG.md`; pin to a tagged commit when
+(`v2.1.8`, ...) and listed in `CHANGELOG.md`; pin to a tagged commit when
 you can.
 
 ## Lineage model
@@ -66,7 +66,9 @@ markers as different lineages. A lineage key then has an optional fourth part
 - **`calculateSeniority(speaker, target, relationships, persons)`**
   Returns `'older'`, `'younger'`, or `'unknown'`, including in-law
   inheritance (a relative's spouse takes on the relative's seniority when
-  there's no direct birth-order/DOB comparison available).
+  there's no direct birth-order/DOB comparison available). Between people
+  who are not siblings only the birth dates decide, and only when they do
+  not overlap: "1990" and "1990-05-01" stay `'unknown'`.
 
 - **`calculateKinshipTerm(speaker, target, persons, relationships, kinshipRules, termRules, ...)`**
   The main entry point. Combines the zone, generation, seniority, and both
@@ -94,7 +96,10 @@ markers as different lineages. A lineage key then has an optional fourth part
   how siblings are ordered: by birth date, with an order set by hand
   (`birthOrder`) deciding only where the dates cannot (no date, a date known
   only to the year or month, twins). Sort siblings with these so an app's
-  list always agrees with the engine's elder / younger terms.
+  list always agrees with the engine's elder / younger terms. A birth date
+  is read only as `YYYY`, `YYYY-MM` or `YYYY-MM-DD` (a time after a full
+  date is allowed); anything else, or a month or day that does not exist,
+  counts as no date.
 
 See `src/KinshipEngine.js` for full function signatures and inline comments
 on the less obvious rules (multi-box tie-break priority, the great-grandparent

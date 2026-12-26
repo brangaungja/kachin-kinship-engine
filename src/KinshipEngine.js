@@ -574,28 +574,40 @@ export const areSiblings = (p1Id, p2Id, relationships = []) => {
 // by hand decides -- but never against what the dates do say.
 const MS_PER_DAY = 86400000;
 
+// The forms the apps store a birth date in (persons.dob is text): "YYYY",
+// "YYYY-MM" or "YYYY-MM-DD", the last possibly followed by a time, as a
+// timestamp copied in would be. Nothing else is read as a date: "1985/03/15"
+// or "19850315" read as "some day in 1985" would put siblings in the wrong
+// order without a word, so they count as no date at all.
+const DOB_FORM = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2})(?:[T ]\d{1,2}:\d{2}\S*)?)?)?$/;
+
+// Day number since 1970 of a calendar date. setUTCFullYear, unlike Date.UTC,
+// takes a year below 100 as it is (Date.UTC(85, 0, 1) is 1985).
+const dayOf = (year, month, day) =>
+  Math.floor(new Date(0).setUTCFullYear(year, month - 1, day) / MS_PER_DAY);
+
 /**
  * The days a recorded birth date allows: { start, end } in days since 1970,
  * or null when there is no usable date. "1985" is the whole year, "1985-03"
- * the whole month, a full date a single day.
+ * the whole month, a full date a single day. A month outside 1-12 or a day
+ * the month does not have ("1985-13", "1985-02-30") is no date, never
+ * rolled over into the next month or year.
  */
 export const dobDayRange = (dob) => {
   if (!dob) return null;
-  const dayOf = (year, month, day) => Math.floor(Date.UTC(year, month - 1, day) / MS_PER_DAY);
-  const parts = /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/.exec(String(dob).trim());
-  if (!parts) {
-    const ms = new Date(dob).getTime();
-    if (!Number.isFinite(ms)) return null;
-    const day = Math.floor(ms / MS_PER_DAY);
-    return { start: day, end: day };
-  }
+  const parts = DOB_FORM.exec(String(dob).trim());
+  if (!parts) return null;
   const year = Number(parts[1]);
-  const month = parts[2] ? Number(parts[2]) : null;
-  const day = parts[3] ? Number(parts[3]) : null;
-  if (month === null) return { start: dayOf(year, 1, 1), end: dayOf(year, 12, 31) };
+  if (!parts[2]) return { start: dayOf(year, 1, 1), end: dayOf(year, 12, 31) };
+  const month = Number(parts[2]);
+  if (month < 1 || month > 12) return null;
   // Day 0 of the next month is the last day of this one.
-  if (day === null) return { start: dayOf(year, month, 1), end: dayOf(year, month + 1, 0) };
-  return { start: dayOf(year, month, day), end: dayOf(year, month, day) };
+  const lastDay = dayOf(year, month + 1, 0);
+  if (!parts[3]) return { start: dayOf(year, month, 1), end: lastDay };
+  const day = Number(parts[3]);
+  const date = dayOf(year, month, day);
+  if (day < 1 || date > lastDay) return null;
+  return { start: date, end: date };
 };
 
 /** A birth order set by hand, as a number (it can be negative: before 1970). */
@@ -681,12 +693,16 @@ export const calculateSeniority = (
 
   // C. General DOB comparison (speaker vs target) -- DOB-only on purpose: a
   // birthOrder value only has meaning within its own sibling group (cases A
-  // and B, above), not between two people from different families.
-  if (speaker.dob && target.dob) {
-    const sDate = new Date(speaker.dob).getTime();
-    const tDate = new Date(target.dob).getTime();
-    if (sDate < tDate) return 'younger';
-    if (sDate > tDate) return 'older';
+  // and B, above), not between two people from different families. It
+  // decides only when the dates do: "1990" and "1990-05-01" overlap, and
+  // either could be the elder, so they are left to the cases below (and
+  // stay unknown if nothing there decides). With no order set by hand to
+  // fall back on, a year is never read as its 1 January here.
+  const sRange = dobDayRange(speaker.dob);
+  const tRange = dobDayRange(target.dob);
+  if (sRange && tRange) {
+    if (sRange.end < tRange.start) return 'younger';
+    if (sRange.start > tRange.end) return 'older';
   }
 
   // D2. Sibling-chain inheritance: target's own DOB/birth order didn't
